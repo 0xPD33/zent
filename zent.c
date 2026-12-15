@@ -91,22 +91,23 @@ static gboolean animations_enabled(void) {
 }
 
 static gboolean detect_dark_scheme(GtkSettings *settings) {
-    GtkInterfaceColorScheme scheme = GTK_INTERFACE_COLOR_SCHEME_DEFAULT;
+    /*
+     * Read gtk-interface-color-scheme dynamically so binaries compiled on GTK 4.14
+     * still honor GTK 4.20+ desktop portal color-scheme changes at runtime.
+     */
+    if (g_object_class_find_property(G_OBJECT_GET_CLASS(settings), "gtk-interface-color-scheme") != NULL) {
+        int scheme = 0;
+        g_object_get(settings, "gtk-interface-color-scheme", &scheme, NULL);
+        if (scheme == 2) { /* GTK_INTERFACE_COLOR_SCHEME_DARK */
+            return TRUE;
+        }
+        if (scheme == 3) { /* GTK_INTERFACE_COLOR_SCHEME_LIGHT */
+            return FALSE;
+        }
+    }
+
     gboolean prefer_dark = FALSE;
-
-    g_object_get(
-        settings,
-        "gtk-interface-color-scheme", &scheme,
-        "gtk-application-prefer-dark-theme", &prefer_dark,
-        NULL
-    );
-
-    if (scheme == GTK_INTERFACE_COLOR_SCHEME_DARK) {
-        return TRUE;
-    }
-    if (scheme == GTK_INTERFACE_COLOR_SCHEME_LIGHT) {
-        return FALSE;
-    }
+    g_object_get(settings, "gtk-application-prefer-dark-theme", &prefer_dark, NULL);
     return prefer_dark;
 }
 
@@ -1048,7 +1049,9 @@ static void on_startup(GApplication *gapp, gpointer user_data) {
     apply_theme_css(app);
 
     GtkSettings *settings = gtk_settings_get_default();
-    g_signal_connect(settings, "notify::gtk-interface-color-scheme", G_CALLBACK(on_settings_changed), app);
+    if (g_object_class_find_property(G_OBJECT_GET_CLASS(settings), "gtk-interface-color-scheme") != NULL) {
+        g_signal_connect(settings, "notify::gtk-interface-color-scheme", G_CALLBACK(on_settings_changed), app);
+    }
     g_signal_connect(settings, "notify::gtk-application-prefer-dark-theme", G_CALLBACK(on_settings_changed), app);
     g_signal_connect(settings, "notify::gtk-enable-animations", G_CALLBACK(on_settings_changed), app);
 }

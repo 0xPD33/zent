@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=zent
+GenericName=Text Editor
+Comment=Distraction-free Wayland text editor
+Exec=zent %F
+Terminal=false
+Categories=Utility;TextEditor;
+MimeType=text/plain;
+StartupWMClass=dev.zent.editor

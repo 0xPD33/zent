@@ -7,17 +7,20 @@
 
   outputs = { self, nixpkgs }:
     let
-      system = "x86_64-linux";
-      pkgs = nixpkgs.legacyPackages.${system};
-    in
-    {
-      packages.${system}.default = pkgs.stdenv.mkDerivation {
+      systems = [
+        "x86_64-linux"
+        "aarch64-linux"
+      ];
+      forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+
+      mkZent = pkgs: pkgs.stdenv.mkDerivation {
         pname = "zent";
         version = "0.1.0";
         src = ./.;
 
         nativeBuildInputs = [
           pkgs.pkg-config
+          pkgs.wrapGAppsHook4
         ];
 
         buildInputs = [
@@ -26,30 +29,53 @@
 
         buildPhase = ''
           runHook preBuild
-          $CC -std=c11 -O2 -Wall -Wextra zent.c $(pkg-config --cflags --libs gtk4) -lm -o zent
+          make CC="$CC" CFLAGS="-O2"
           runHook postBuild
         '';
 
         installPhase = ''
           runHook preInstall
-          install -Dm755 zent $out/bin/zent
+          make install PREFIX="$out"
           runHook postInstall
         '';
+
+        meta = with pkgs.lib; {
+          description = "Single-file, distraction-free GTK4 Wayland text editor";
+          homepage = "https://github.com/0xPD33/zent";
+          license = licenses.mit;
+          mainProgram = "zent";
+          platforms = platforms.linux;
+        };
+      };
+    in
+    {
+      overlays.default = final: _prev: {
+        zent = mkZent final;
       };
 
-      apps.${system}.default = {
-        type = "app";
-        program = "${self.packages.${system}.default}/bin/zent";
-      };
+      packages = forAllSystems (pkgs: rec {
+        zent = mkZent pkgs;
+        default = zent;
+      });
 
-      devShells.${system}.default = pkgs.mkShell {
-        nativeBuildInputs = [
-          pkgs.gcc
-          pkgs.pkg-config
-        ];
-        buildInputs = [
-          pkgs.gtk4
-        ];
-      };
+      apps = forAllSystems (pkgs: {
+        default = {
+          type = "app";
+          program = "${self.packages.${pkgs.stdenv.hostPlatform.system}.default}/bin/zent";
+        };
+      });
+
+      devShells = forAllSystems (pkgs: {
+        default = pkgs.mkShell {
+          nativeBuildInputs = [
+            pkgs.gcc
+            pkgs.gnumake
+            pkgs.pkg-config
+          ];
+          buildInputs = [
+            pkgs.gtk4
+          ];
+        };
+      });
     };
 }

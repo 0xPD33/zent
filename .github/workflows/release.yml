@@ -1,0 +1,117 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+            deb_arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+            deb_arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install GTK4 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            pkg-config \
+            libgtk-4-dev
+
+      - name: Build zent
+        run: |
+          make CFLAGS="-O2 -Wall -Wextra -Werror"
+          strip zent
+          ./zent --help
+          ldd zent
+
+      - name: Package tarball and deb
+        env:
+          TAG: ${{ github.ref_name }}
+          ARCH: ${{ matrix.arch }}
+          DEB_ARCH: ${{ matrix.deb_arch }}
+        run: |
+          VER="${TAG#v}"
+          if [ "$VER" = "main" ] || [ -z "$VER" ]; then
+            VER="0.1.0"
+            TAG="v0.1.0"
+          fi
+
+          mkdir -p dist
+
+          STAGE="zent-${TAG}-linux-${ARCH}"
+          mkdir -p "$STAGE"
+          cp zent zent.desktop LICENSE README.md "$STAGE/"
+          tar -czf "dist/${STAGE}.tar.gz" "$STAGE"
+
+          DEB_DIR="deb-pkg"
+          mkdir -p "${DEB_DIR}/DEBIAN"
+          make install DESTDIR="${DEB_DIR}" PREFIX=/usr
+          cat > "${DEB_DIR}/DEBIAN/control" <<EOF
+          Package: zent
+          Version: ${VER}
+          Section: editors
+          Priority: optional
+          Architecture: ${DEB_ARCH}
+          Depends: libgtk-4-1, libc6
+          Maintainer: 0xPD33 <https://github.com/0xPD33/zent>
+          Description: Single-file, distraction-free GTK4 Wayland text editor
+           A borderless Wayland text editor written in one C11 file with GTK4.
+          EOF
+          dpkg-deb --build --root-owner-group "${DEB_DIR}" "dist/zent_${VER}_${DEB_ARCH}.deb"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.arch }}
+          path: dist/*
+
+  verify-nix:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - name: Build Nix flake package
+        run: |
+          nix build .#default
+          ./result/bin/zent --help
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-linux, verify-nix]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS
+        working-directory: artifacts
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" artifacts/* \
+            --title "zent $TAG" \
+            --generate-notes

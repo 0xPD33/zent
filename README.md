@@ -58,23 +58,43 @@ Standard text editor shortcuts (`Ctrl+C`, `Ctrl+X`, `Ctrl+V`, `Ctrl+A`, `Ctrl+Z`
 
 ## Build and Install
 
-### Plain `gcc`
+### Prebuilt Linux Binaries (GitHub Releases)
 
-Requires `gcc`, `pkg-config`, and GTK4 development headers (`gtk4`).
+Download a release archive (`x86_64` or `aarch64`) or `.deb` package from the [Releases](https://github.com/0xPD33/zent/releases) page. The prebuilt binaries require GTK4 (`libgtk-4-1` on Debian/Ubuntu, `gtk4` on Arch/Fedora).
 
 ```sh
-gcc -std=c11 -O2 -Wall -Wextra zent.c $(pkg-config --cflags --libs gtk4) -lm -o zent
+# Debian / Ubuntu
+sudo apt install ./zent_0.1.0_amd64.deb
+
+# Generic Linux tarball
+tar -xzf zent-v0.1.0-linux-x86_64.tar.gz
+install -Dm755 zent-v0.1.0-linux-x86_64/zent ~/.local/bin/zent
+install -Dm644 zent-v0.1.0-linux-x86_64/zent.desktop ~/.local/share/applications/zent.desktop
 ```
 
 ### Nix Flake
 
 ```sh
-nix build
-nix run
-nix develop
+nix run github:0xPD33/zent
+nix profile install github:0xPD33/zent
 ```
 
-To add `zent` to a NixOS or Home Manager flake, pass this repository as a flake input and add `inputs.zent.packages.${pkgs.system}.default` to your packages list.
+To add `zent` to a NixOS or Home Manager flake, add `zent.url = "github:0xPD33/zent";` (with `inputs.nixpkgs.follows = "nixpkgs";`) and install `zent.packages.${system}.default` (or apply `zent.overlays.default`).
+
+### From Source (`make` or `gcc`)
+
+Requires `gcc`, `pkg-config`, and GTK4 development headers (`gtk4` / `libgtk-4-dev`).
+
+```sh
+make
+sudo make install
+```
+
+Or compile directly in one command:
+
+```sh
+gcc -std=c11 -O2 -Wall -Wextra zent.c $(pkg-config --cflags --libs gtk4) -lm -o zent
+```
 
 ### Compositor Keybind Example (Niri)
 
